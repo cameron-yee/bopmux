@@ -2,19 +2,19 @@ import libtmux
 import re
 
 
-def init_server():
+def init_server() -> libtmux.Server:
     server = libtmux.Server()
     return server
 
 
-def get_global_tmux_option(option, server):
+def get_global_tmux_option(option: str, server: libtmux.Server):
     if not server.sessions:
         return
 
     return server.show_option(option, global_=True)
 
 
-def initialize_visualizer_config(server):
+def initialize_visualizer_config(server) -> None:
     if not server.sessions:
         return
 
@@ -94,7 +94,7 @@ def initialize_visualizer_config(server):
     server.cmd(*server_commands)
 
 
-def update_user_status_background_colors(i, theme, server):
+def update_user_status_background_colors(i: int, theme, server) -> None:
     if not server.sessions:
         return
 

@@ -22,3 +22,13 @@ runner-command = "runner.main:run"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/visualizer", "src/runner"]
+
+[tool.basedpyright]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"
+
+[dependency-groups]
+dev = [
+    "types-psutil>=7.2.2.20261122",
+]

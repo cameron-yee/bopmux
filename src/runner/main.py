@@ -8,7 +8,7 @@ VISUALIZER_LINK_PATH = "/usr/local/bin/bopmux-visualizer"
 RUNNER_LOG = "runner.log"
 
 
-def start_visualizer(theme):
+def start_visualizer(theme: str) -> None:
     with open(RUNNER_LOG, "w") as log_file:
         process = subprocess.Popen(
             [VISUALIZER_EXECUTABLE, theme],
@@ -20,10 +20,10 @@ def start_visualizer(theme):
         sys.exit(0)
 
 
-def stop_visualizer():
+def stop_visualizer() -> None:
     for proc in psutil.process_iter():
         try:
-            positions = proc.cmdline()
+            positions: list[str] = proc.cmdline()
             for position in positions:
                 if position == VISUALIZER_LINK_PATH:
                     print(f"Stopping bopmux process {proc.pid}")
@@ -33,7 +33,7 @@ def stop_visualizer():
             pass
 
 
-def run():
+def run() -> None:
     parser = argparse.ArgumentParser(description="bopmux")
     subparsers = parser.add_subparsers(
         dest="command", required=True, help="start or stop"

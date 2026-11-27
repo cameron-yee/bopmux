@@ -163,7 +163,9 @@ YELLOW_GRADIENT = [
     "#FDFDE2",
 ]
 
-themes = {
+type GRADIENT_LIST = list[str]
+
+themes: dict[str, GRADIENT_LIST] = {
     "gray": GRAY_GRADIENT,
     "pink": PINK_GRADIENT,
     "blue": BLUE_GRADIENT,

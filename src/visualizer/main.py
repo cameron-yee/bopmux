@@ -1,3 +1,4 @@
+import libtmux
 import os
 import queue
 import signal
@@ -32,7 +33,7 @@ FREQUENCY_BINS = 1  # Number of frequency bins to print
 GRAVITY = 0.5  # How fast the bars float down (characters per frame)
 REFRESH_RATE = 1 / 30
 
-TMUX_SERVER = None
+GLOBAL_TMUX_SERVER: libtmux.Server | None = None
 USER_PANE_ACTIVE_BORDER_STYLE = None
 USER_PANE_BORDER_STYLE = None
 USER_STATUS_STYLE = None
@@ -74,7 +75,9 @@ def get_frequency_bin_pumped_level(bin_data, current_frequency_pumped_level, the
     )
 
 
-def process_frequency_bin(bin_index, bin_data, theme):
+def process_frequency_bin(
+    server: libtmux.Server, bin_index: int, bin_data, theme: themes.GRADIENT_LIST
+) -> None:
     global SMOOTHED_PUMPED_LEVELS, TMUX_SERVER
 
     current_frequency_pumped_level = SMOOTHED_PUMPED_LEVELS[bin_index]
@@ -85,10 +88,12 @@ def process_frequency_bin(bin_index, bin_data, theme):
 
     pumped_level_lookup = int(updated_frequency_pumped_level)
 
-    tmux.update_user_status_background_colors(pumped_level_lookup, theme, TMUX_SERVER)
+    tmux.update_user_status_background_colors(pumped_level_lookup, theme, server)
 
 
-def process_audio_data(audio_data, theme):
+def process_audio_data(
+    server: libtmux.Server, audio_data, theme: themes.GRADIENT_LIST
+) -> None:
     """
     window: Fades the edges of the audio chunk to prevent glitchy noise.
     rfft: Splits the blended wave into its component musical pitches.
@@ -103,17 +108,17 @@ def process_audio_data(audio_data, theme):
     fft_split = np.array_split(fft_magnitude, FREQUENCY_BINS)
 
     for i, bin_data in enumerate(fft_split):
-        process_frequency_bin(i, bin_data, theme)
+        process_frequency_bin(server, i, bin_data, theme)
 
 
-def audio_callback(indata, frames, time_info, status):
+def audio_callback(indata, frames, time_info, status) -> None:
     global AUDIO_QUEUE
     audio_buffer = np.frombuffer(memoryview(indata), dtype=DATA_TYPE)
     AUDIO_QUEUE.put(audio_buffer.copy())
 
 
-def start(theme):
-    global TMUX_SERVER
+def start(theme: themes.GRADIENT_LIST) -> None:
+    global GLOBAL_TMUX_SERVER
     global USER_PANE_ACTIVE_BORDER_STYLE
     global USER_PANE_BORDER_STYLE
     global USER_STATUS_STYLE
@@ -122,25 +127,24 @@ def start(theme):
     global USER_WINDOW_STATUS_CURRENT_STYLE
     global USER_WINDOW_STATUS_STYLE
 
-    TMUX_SERVER = tmux.init_server()
+    server: libtmux.Server = tmux.init_server()
+    GLOBAL_TMUX_SERVER = server
 
     USER_PANE_ACTIVE_BORDER_STYLE = tmux.get_global_tmux_option(
-        "pane-active-border-style", TMUX_SERVER
+        "pane-active-border-style", server
     )
-    USER_PANE_BORDER_STYLE = tmux.get_global_tmux_option(
-        "pane-border-style", TMUX_SERVER
-    )
-    USER_STATUS_STYLE = tmux.get_global_tmux_option("status-style", TMUX_SERVER)
-    USER_STATUS_LEFT = tmux.get_global_tmux_option("status-left", TMUX_SERVER)
-    USER_STATUS_RIGHT = tmux.get_global_tmux_option("status-right", TMUX_SERVER)
+    USER_PANE_BORDER_STYLE = tmux.get_global_tmux_option("pane-border-style", server)
+    USER_STATUS_STYLE = tmux.get_global_tmux_option("status-style", server)
+    USER_STATUS_LEFT = tmux.get_global_tmux_option("status-left", server)
+    USER_STATUS_RIGHT = tmux.get_global_tmux_option("status-right", server)
     USER_WINDOW_STATUS_CURRENT_STYLE = tmux.get_global_tmux_option(
-        "window-status-current-style", TMUX_SERVER
+        "window-status-current-style", server
     )
     USER_WINDOW_STATUS_STYLE = tmux.get_global_tmux_option(
-        "window-status-style", TMUX_SERVER
+        "window-status-style", server
     )
 
-    tmux.initialize_visualizer_config(TMUX_SERVER)
+    tmux.initialize_visualizer_config(server)
 
     input_stream = sd.RawInputStream(
         samplerate=SAMPLE_RATE,
@@ -164,29 +168,29 @@ def start(theme):
                     latest_frame = AUDIO_QUEUE.get_nowait()
 
                 if latest_frame is not None:
-                    process_audio_data(latest_frame, theme)
+                    process_audio_data(server, latest_frame, theme)
         except KeyboardInterrupt:
             tmux.reset_user_tmux_option(
-                "pane-active-border-style", USER_PANE_ACTIVE_BORDER_STYLE, TMUX_SERVER
+                "pane-active-border-style", USER_PANE_ACTIVE_BORDER_STYLE, server
             )
             tmux.reset_user_tmux_option(
-                "pane-border-style", USER_PANE_BORDER_STYLE, TMUX_SERVER
+                "pane-border-style", USER_PANE_BORDER_STYLE, server
             )
-            tmux.reset_user_tmux_option("status-style", USER_STATUS_STYLE, TMUX_SERVER)
-            tmux.reset_user_tmux_option("status-left", USER_STATUS_LEFT, TMUX_SERVER)
-            tmux.reset_user_tmux_option("status-right", USER_STATUS_RIGHT, TMUX_SERVER)
+            tmux.reset_user_tmux_option("status-style", USER_STATUS_STYLE, server)
+            tmux.reset_user_tmux_option("status-left", USER_STATUS_LEFT, server)
+            tmux.reset_user_tmux_option("status-right", USER_STATUS_RIGHT, server)
             tmux.reset_user_tmux_option(
                 "window-status-current-style",
                 USER_WINDOW_STATUS_CURRENT_STYLE,
-                TMUX_SERVER,
+                server,
             )
             tmux.reset_user_tmux_option(
-                "window-status-style", USER_WINDOW_STATUS_STYLE, TMUX_SERVER
+                "window-status-style", USER_WINDOW_STATUS_STYLE, server
             )
 
 
-def run():
-    selected_theme = themes.themes.get(sys.argv[1], None)
+def run() -> None:
+    selected_theme: themes.GRADIENT_LIST | None = themes.themes.get(sys.argv[1], None)
     if selected_theme is None:
         raise ValueError(f"Selected theme does not exist: {selected_theme}")
 
@@ -194,23 +198,26 @@ def run():
 
 
 def handle_stop(signum, frame):
-    global TMUX_SERVER
+    global GLOBAL_TMUX_SERVER
+
     print("visualizer stopped")
 
     tmux.reset_user_tmux_option(
-        "pane-active-border-style", USER_PANE_ACTIVE_BORDER_STYLE, TMUX_SERVER
+        "pane-active-border-style", USER_PANE_ACTIVE_BORDER_STYLE, GLOBAL_TMUX_SERVER
     )
     tmux.reset_user_tmux_option(
-        "pane-border-style", USER_PANE_BORDER_STYLE, TMUX_SERVER
+        "pane-border-style", USER_PANE_BORDER_STYLE, GLOBAL_TMUX_SERVER
     )
-    tmux.reset_user_tmux_option("status-style", USER_STATUS_STYLE, TMUX_SERVER)
-    tmux.reset_user_tmux_option("status-left", USER_STATUS_LEFT, TMUX_SERVER)
-    tmux.reset_user_tmux_option("status-right", USER_STATUS_RIGHT, TMUX_SERVER)
+    tmux.reset_user_tmux_option("status-style", USER_STATUS_STYLE, GLOBAL_TMUX_SERVER)
+    tmux.reset_user_tmux_option("status-left", USER_STATUS_LEFT, GLOBAL_TMUX_SERVER)
+    tmux.reset_user_tmux_option("status-right", USER_STATUS_RIGHT, GLOBAL_TMUX_SERVER)
     tmux.reset_user_tmux_option(
-        "window-status-current-style", USER_WINDOW_STATUS_CURRENT_STYLE, TMUX_SERVER
+        "window-status-current-style",
+        USER_WINDOW_STATUS_CURRENT_STYLE,
+        GLOBAL_TMUX_SERVER,
     )
     tmux.reset_user_tmux_option(
-        "window-status-style", USER_WINDOW_STATUS_STYLE, TMUX_SERVER
+        "window-status-style", USER_WINDOW_STATUS_STYLE, GLOBAL_TMUX_SERVER
     )
 
     sys.exit(0)
